@@ -14,7 +14,7 @@ A collision between qubits \(p,q\) uses
 U_{pq}(\gamma)=\cos(\gamma)I+i\sin(\gamma)\,\mathrm{SWAP}_{pq}.
 \]
 
-One round consists of sequential collisions between each initially excited qubit and two registers of the remaining qubits, including neighboring collisions within each register. The exact chronological sequence is specified in `src/physics.py`. Its order is physical and is **not** interchangeable with an unordered or averaged gate sequence.
+One round consists of sequential collisions between each initially excited qubit and two registers of the remaining qubits, including neighboring collisions within each register. The chronological sequence is defined in `src/physics.py`.
 
 The dense matrix `build_M` and the matrix-free propagator both implement this same chronological word. The dense map is stored as complex128 and cached locally outside version control.
 
@@ -40,11 +40,10 @@ The controlled state after \(T\) rounds is the chronological product
 [R_z(\boldsymbol\theta_1)M]|\psi_0\rangle.
 \]
 
-The primary fidelity is the full complex overlap
-\(F_D=|\langle D_N^K|\psi_T\rangle|^2\).
-The magnitude-only overlap provided for comparison is not the same measure and is not the optimization objective.
+The optimization objective is the Dicke-state fidelity
+\(F_D=|\langle D_N^K|\psi_T\rangle|^2\), computed from the full complex overlap. The code also provides a magnitude-only overlap for comparison.
 
-The original numerical routines include a single-case Adam optimizer, batched control, multistart optimizers, and optional follow-up L-BFGS in selected study protocols. Different studies intentionally have different seeding and restart contracts; do not substitute the simple single-case optimizer for a published study script.
+The numerical routines include single-case and batched Adam optimization, multistart optimization, and optional L-BFGS refinement in selected study protocols. Each study specifies its initialization, seeds, restarts, and optimization budget.
 
 ## Geometry and reaching-time analysis
 
@@ -57,30 +56,28 @@ Q_{ij}=4\operatorname{Re}\left(
 \right).
 \]
 
-The exact Jacobian, spectral measures, and effective rank are defined in `experiments/geometry.py`. Study scripts specify numerical cutoffs explicitly; these are numerical rank definitions, not claims of analytical rank.
+The exact Jacobian, spectral measures, and effective rank are defined in `experiments/geometry.py`. Numerical rank cutoffs are specified by each study.
 
-For each fixed integer horizon, reported best fidelities arise from a finite optimization ensemble. First-observed threshold times, peak times, and plateau times are defined only relative to that ensemble and its scanned horizon set. Preserve every run's seed, restart count, optimizer budget, device precision, and horizon grid when comparing results.
+For each integer horizon, the scripts record the highest fidelity across optimization restarts. Threshold-crossing, peak, and plateau horizons are calculated from the resulting fidelity curves. Run parameters include the random seed, restart count, optimizer budget, numerical precision, and horizon grid.
 
 ## Near-SWAP calculations
 
 Write \(\gamma_{\rm sh}=\pi/2-\epsilon\), \(\gamma_{\rm in}=\pi/2-\lambda\epsilon\), and use slow time \(\tau=\epsilon T\). `experiments/effective_solver.py` constructs residue-dependent generators from the full-SWAP permutation and optimizes the leading-order effective evolution. `experiments/effective_curve.py` evaluates its fidelity curve.
 
-`experiments/microscopic_curve.py` instead uses the original exact collision map at finite detuning, and `experiments/effective_comparison.py` compares its threshold horizons with the effective predictions. The effective approximation is not an exact finite-detuning circuit.
+`experiments/microscopic_curve.py` uses the exact collision map at finite detuning. `experiments/effective_comparison.py` compares microscopic threshold horizons with effective-model predictions.
 
-## Reproducing results
+## Running the studies
 
 The principal entry points can be inspected with:
 
 ```bash
-python -m experiments.reaching --help
-python -m experiments.qfim_landscape --help
-python -m experiments.target_curves --help
-python -m experiments.target_bank --help
-python -m experiments.target_extension --help
-python -m experiments.effective_curve --help
-python -m experiments.microscopic_curve --help
+uv run python -m experiments.reaching --help
+uv run python -m experiments.qfim_landscape --help
+uv run python -m experiments.target_curves --help
+uv run python -m experiments.target_bank --help
+uv run python -m experiments.target_extension --help
+uv run python -m experiments.effective_curve --help
+uv run python -m experiments.microscopic_curve --help
 ```
 
-The experimental drivers write their own CSV, JSON, or NumPy outputs to user-specified locations. No outputs are tracked here.
-
-**Important:** The source commit and numerical dataset should be referenced together in any publication. Scripts alone do not establish the claimed numerical results or guarantee global optimization.
+Experimental drivers write CSV, JSON, or NumPy outputs to their configured directories.
