@@ -1,70 +1,60 @@
 # Multi-Rz
 
-Source code for the original **multi-round \(R_z\) control method for Dicke-state preparation**.
+Numerical implementation of per-round \(R_z\) control for Dicke-state preparation in a collision-based quantum system.
 
-This repository contains the numerical implementation accompanying the research manuscript: exact sequential partial-SWAP collisions, differentiable per-round phase control, quantum Fisher information analysis, fidelity-versus-depth studies, target comparisons, and a leading-order near-SWAP model.
+The code covers chronological partial-SWAP collisions, differentiable phase control, quantum Fisher information (QFIM), fidelity-versus-depth calculations, target-state comparisons, and near-SWAP dynamics.
 
-The underlying computational routines and numerical protocols are retained from the original research implementation. File organization, import paths, and documentation were simplified for external review; the scientific algorithms have not been replaced by alternative implementations.
+## Setup
 
-## Requirements
-
-Python 3.12+, NumPy, PyTorch, pandas, SciPy, and tqdm. Install from the repository root:
+Requires Python 3.12 or later and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
-python -m pip install -e .
+uv sync
 ```
 
-CUDA is supported through the installed PyTorch build. Small examples can run on CPU.
+This creates the project environment and installs dependencies from `pyproject.toml`. PyTorch uses CUDA when a compatible GPU and CUDA-enabled installation are available.
 
-## Source layout
+## Code structure
 
-| Path | Purpose |
+| Path | Description |
 | --- | --- |
-| `src/physics.py` | Exact collision sequence and fixed-excitation round matrix |
-| `src/control.py` | Standard single-qubit \(R_z\) convention; single-case and batched Adam optimization |
-| `src/matrix_free.py` | Exact collision propagation without materializing the dense matrix |
-| `src/probe.py` | Single-case and coupling-grid wrappers |
-| `experiments/geometry.py` | Exact state derivatives, QFIM and spectrum diagnostics |
-| `experiments/reaching.py` | Multistart reaching and structural-QFIM study |
-| `experiments/qfim_landscape.py` | Coupling-dependent QFIM landscape |
-| `experiments/target_curves.py` | Full-horizon fidelity scans and target comparisons |
-| `experiments/target_bank.py`, `target_extension.py` | Reproducible target-bank expansion and subsequent optimization |
-| `experiments/effective_solver.py`, `effective_curve.py` | Leading-order near-SWAP slow-time optimization |
-| `experiments/microscopic_curve.py`, `effective_comparison.py` | Exact finite-detuning validation and comparison |
-| `experiments/*analysis.py` | Reanalysis of generated numerical curves |
+| `src/physics.py` | Collision sequence and fixed-excitation round matrix |
+| `src/control.py` | Per-round \(R_z\) evolution and Adam optimization |
+| `src/matrix_free.py` | Exact matrix-free collision propagation |
+| `src/probe.py` | Single-case and coupling-grid runs |
+| `experiments/geometry.py` | State derivatives and QFIM calculations |
+| `experiments/reaching.py` | Fidelity and structural-QFIM studies across circuit depths |
+| `experiments/qfim_landscape.py` | QFIM landscape across collision parameters |
+| `experiments/target_curves.py` | Full-horizon fidelity scans for different targets |
+| `experiments/target_bank.py`, `experiments/target_extension.py` | Target generation and optimization |
+| `experiments/effective_solver.py`, `experiments/effective_curve.py` | Near-SWAP effective dynamics |
+| `experiments/microscopic_curve.py`, `experiments/effective_comparison.py` | Finite-detuning simulations and comparison |
 
-The study scripts preserve their established result fields and numerical protocols. Extra helper modules in `experiments/` are used by these scripts.
+## Run
 
-## Quick checks
-
-From the repository root:
+Run small numerical examples from the repository root:
 
 ```bash
-python -m experiments.qfim_landscape --smoke --device cpu --out-dir results/qfim
-python -m experiments.target_curves --study fig5 --smoke --device cpu --out-dir results/target_curves
+uv run python -m experiments.qfim_landscape --smoke --device cpu --out-dir results/qfim
+uv run python -m experiments.target_curves --study fig5 --smoke --device cpu --out-dir results/target_curves
 ```
 
-These are small functionality checks, not reproductions of the full published sweeps.
+For a single fixed-horizon optimization:
 
-To run a single fixed-horizon optimization directly:
-
-```python
+```bash
+uv run python - <<'PY'
 import torch
 from src.control import optimize
 
 result = optimize(
-    N=4, K=2, T=3, gamma_sh=1.2, gamma_in=0.7,
-    n_epochs=30, device=torch.device("cpu")
+    N=4, K=2, T=3,
+    gamma_sh=1.2, gamma_in=0.7,
+    n_epochs=30, device=torch.device("cpu"),
 )
 print(result["F_raw_before"], result["F_raw_after"])
+PY
 ```
 
-Each numerical driver supports `--help`. Full studies require explicit systems, coupling grids, restart budgets, seeds, and output directories; see [Numerical methods](docs/methods.md).
+Use `uv run python -m experiments.reaching --help` or the corresponding `--help` command for another study to inspect its parameters. Study scripts write results to the selected output directory.
 
-## Scope
-
-No manuscripts, plots, generated result tables, precomputed controls, notebooks, archived studies, internal project files, or research logs are included. Results can be supplied and cited separately.
-
-An observed threshold-crossing horizon depends on optimization budget and the searched horizons; it is not automatically a certified global minimum. The leading-order near-SWAP model should be checked against exact finite-detuning simulations before drawing physical conclusions.
-
-For a journal submission, pin the source commit used for each independently supplied result dataset.
+See [Numerical methods and conventions](docs/methods.md) for the physical model, equations, and analysis procedures.
