@@ -1,60 +1,86 @@
-# Methods and numerical conventions
+# Numerical methods and conventions
 
-## System and collision ordering
+## Collision model
 
-The Hilbert space is restricted to the sector containing exactly \(K\) excitations among \(N\) qubits, with dimension \(C=\binom{N}{K}\). Basis states are ordered lexicographically by their sets of excited qubits. The localized input is \(|0,1,\ldots,K-1\rangle\), and the Dicke target is the equal-phase state
-
-\[
-|D_N^K\rangle=\frac{1}{\sqrt{\binom{N}{K}}}\sum_{|s|=K}|s\rangle.
-\]
-
-The first \(K\) qubits sequentially interact with two registers formed from the remaining qubits. For each qubit and register position, a shuttle collision is followed, where applicable, by intra-register collisions with the previous and next sites. This ordered sequence is defined explicitly in `multi_rz/model.py`. Its order is part of the physical model; the gates must not be arbitrarily rearranged.
-
-Every collision on sites \(p,q\) uses the partial-SWAP operator
+Work in the \(K\)-excitation sector of \(N\) qubits, with dimension \(C=\binom{N}{K}\). Basis vectors are ordered lexicographically by occupied qubit indices. The input state occupies the first \(K\) qubits, and the target is
 
 \[
-U_{pq}(\gamma)=\cos(\gamma)I+i\sin(\gamma)\operatorname{SWAP}_{pq}.
+|D_N^K\rangle=C^{-1/2}\sum_{|s|=K}|s\rangle.
 \]
 
-Thus equal-occupation basis states acquire phase \(e^{i\gamma}\), while a pair with one excitation mixes under the corresponding two-dimensional rotation. `round_matrix` constructs the exact one-round operator \(M\); `apply_round` applies that same operation without storing \(M\). Both use complex128 arithmetic.
-
-## Controlled evolution and fidelity
-
-After each collision round, apply independently adjustable single-qubit rotations
+A collision between qubits \(p,q\) uses
 
 \[
-R_z(\theta_j)=e^{-i\theta_j Z/2}.
+U_{pq}(\gamma)=\cos(\gamma)I+i\sin(\gamma)\,\mathrm{SWAP}_{pq}.
 \]
 
-In the fixed-excitation basis, their diagonal phase is \(\phi_s=\sum_{j\in s}\theta_j-\frac12\sum_j\theta_j\). For \(T\) rounds, the evolution is
+One round consists of sequential collisions between each initially excited qubit and two registers of the remaining qubits, including neighboring collisions within each register. The exact chronological sequence is specified in `src/physics.py`. Its order is physical and is **not** interchangeable with an unordered or averaged gate sequence.
+
+The dense matrix `build_M` and the matrix-free propagator both implement this same chronological word. The dense map is stored as complex128 and cached locally outside version control.
+
+## Per-round phase control
+
+After each collision round the code applies
 
 \[
-|\psi_T\rangle=[R_z(\boldsymbol\theta_T)M]\cdots[R_z(\boldsymbol\theta_1)M]|\psi_0\rangle.
+R_z(\boldsymbol\theta_t)=\bigotimes_{j=1}^{N}
+\exp(-i\theta_{tj}Z_j/2).
 \]
 
-The Dicke fidelity is \(F_D=|\langle D_N^K|\psi_T\rangle|^2\), not the phase-insensitive sum of amplitude magnitudes. A common shift of all \(N\) angles in any layer changes only the overall phase. The numerical optimizers fix one angle per layer to zero to remove this redundant coordinate.
-
-`optimize_phases` uses multiple Adam restarts, one initialized at zero and the remainder at seeded Gaussian angles. It retains the best observed control vector, not simply the final optimizer iterate. For target-dependent comparisons, supply a normalized vector using the `target=` argument. Set the seed, number of restarts, training epochs, and integer horizon explicitly when reporting experiments. All phase parameters are real float64; amplitudes and collision maps are complex128.
-
-## Quantum Fisher information
-
-For a normalized pure output state and the complex state Jacobian \(J_i=\partial_{\theta_i}|\psi\rangle\), the code evaluates
+For a basis state with occupied sites \(s\), this produces phase
 
 \[
-Q_{ij}=4\operatorname{Re}\left[\langle J_i|J_j\rangle-\langle J_i|\psi\rangle\langle\psi|J_j\rangle\right].
+\phi_s(\boldsymbol\theta_t)
+=\sum_{j\in s}\theta_{tj}-\frac12\sum_{j=1}^{N}\theta_{tj}.
 \]
 
-The default numerical rank threshold is \(10^{-9}\lambda_{\max}\), and the reported effective rank is \((\operatorname{tr}Q)^2/\operatorname{tr}(Q^2)\). The direct Jacobian is intended for small to medium parameter counts. It becomes expensive at large \(T(N-1)\).
+The controlled state after \(T\) rounds is the chronological product
+\[
+|\psi_T\rangle=[R_z(\boldsymbol\theta_T)M]\cdots
+[R_z(\boldsymbol\theta_1)M]|\psi_0\rangle.
+\]
 
-## Leading-order near-SWAP model
+The primary fidelity is the full complex overlap
+\(F_D=|\langle D_N^K|\psi_T\rangle|^2\).
+The magnitude-only overlap provided for comparison is not the same measure and is not the optimization objective.
 
-Write \(\gamma_{\rm sh}=\pi/2-\epsilon\), \(\gamma_{\rm in}=\pi/2-\lambda\epsilon\), and \(\tau=\epsilon T\). At the full-SWAP point, the chronological collision word induces a qubit permutation of finite order \(q\). `effective_generators` constructs the \(q\) residue-dependent exchange generators from the conjugated collision edges. `effective_state` integrates their phase-conjugated average along a piecewise-constant control sequence, with an optional terminal diagonal phase. `optimize_effective` uses Adam to search over those controls.
+The original numerical routines include a single-case Adam optimizer, batched control, multistart optimizers, and optional follow-up L-BFGS in selected study protocols. Different studies intentionally have different seeding and restart contracts; do not substitute the simple single-case optimizer for a published study script.
 
-This is a leading-order effective description, not an exact finite-\(\epsilon\) circuit compilation. Conclusions about physical hitting times require independent checks with the exact collision dynamics. No fit to microscopic results is performed by the effective routines.
+## Geometry and reaching-time analysis
 
-## Numerical scope
+The pure-state quantum Fisher information matrix is
+\[
+Q_{ij}=4\operatorname{Re}\left(
+\langle\partial_i\psi|\partial_j\psi\rangle
+-\langle\partial_i\psi|\psi\rangle
+ \langle\psi|\partial_j\psi\rangle
+\right).
+\]
 
-- The exact fixed-excitation sector scales as \(\binom{N}{K}\); a dense one-round matrix scales quadratically in that dimension.
-- Numerical optimizers are stochastic and may miss better controls. Fidelity versus horizon curves should report seeds, restart budgets, optimization epochs, and the scanned horizons.
-- The example and unit tests are functional checks, not replacements for a full experimental protocol or journal validation.
-- No numerical result files or figures are included in this repository.
+The exact Jacobian, spectral measures, and effective rank are defined in `experiments/geometry.py`. Study scripts specify numerical cutoffs explicitly; these are numerical rank definitions, not claims of analytical rank.
+
+For each fixed integer horizon, reported best fidelities arise from a finite optimization ensemble. First-observed threshold times, peak times, and plateau times are defined only relative to that ensemble and its scanned horizon set. Preserve every run's seed, restart count, optimizer budget, device precision, and horizon grid when comparing results.
+
+## Near-SWAP calculations
+
+Write \(\gamma_{\rm sh}=\pi/2-\epsilon\), \(\gamma_{\rm in}=\pi/2-\lambda\epsilon\), and use slow time \(\tau=\epsilon T\). `experiments/effective_solver.py` constructs residue-dependent generators from the full-SWAP permutation and optimizes the leading-order effective evolution. `experiments/effective_curve.py` evaluates its fidelity curve.
+
+`experiments/microscopic_curve.py` instead uses the original exact collision map at finite detuning, and `experiments/effective_comparison.py` compares its threshold horizons with the effective predictions. The effective approximation is not an exact finite-detuning circuit.
+
+## Reproducing results
+
+The principal entry points can be inspected with:
+
+```bash
+python -m experiments.reaching --help
+python -m experiments.qfim_landscape --help
+python -m experiments.target_curves --help
+python -m experiments.target_bank --help
+python -m experiments.target_extension --help
+python -m experiments.effective_curve --help
+python -m experiments.microscopic_curve --help
+```
+
+The experimental drivers write their own CSV, JSON, or NumPy outputs to user-specified locations. No outputs are tracked here.
+
+**Important:** The source commit and numerical dataset should be referenced together in any publication. Scripts alone do not establish the claimed numerical results or guarantee global optimization.

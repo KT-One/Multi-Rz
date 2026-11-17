@@ -3,14 +3,17 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "multi-rz"
+name = "multi-rz-reference"
 version = "0.1.0"
-description = "Reference numerical implementation of per-round Rz control for Dicke-state preparation"
-requires-python = ">=3.10"
-dependencies = ["numpy>=1.26", "torch>=2.3"]
+description = "Original numerical methods for per-round Rz control of Dicke states"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.4",
+    "torch>=2.6.0",
+    "pandas>=2.2",
+    "scipy>=1.13",
+    "tqdm>=4.67",
+]
 
-[project.optional-dependencies]
-test = ["pytest>=8"]
-
-[tool.setuptools.packages.find]
-include = ["multi_rz*"]
+[tool.setuptools]
+packages = ["src", "experiments"]
